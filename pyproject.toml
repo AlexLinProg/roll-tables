@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rolltables"
+version = "0.1.0"
+description = "Random tables for game masters: Markdown/YAML tables, nested tables and dice"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0"]
+
+[tool.setuptools]
+packages = ["rolltables"]
