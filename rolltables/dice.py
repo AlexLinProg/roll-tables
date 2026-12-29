@@ -8,7 +8,7 @@ class DiceError(ValueError):
 
 MAX_DICE = 1000
 
-_TOKEN = re.compile(r"(\d*)d(\d+)|\d+|[-+*/()]")
+_TOKEN = re.compile(r"(\d*)d(\d+)(?:(kh|kl)(\d+))?|\d+|[-+*/()]")
 
 
 def _tokenize(text):
@@ -105,7 +105,14 @@ class _Parser:
             raise DiceError(f"bad dice {m.group(0)!r}")
         if count > MAX_DICE:
             raise DiceError(f"too many dice in {m.group(0)!r}, max is {MAX_DICE}")
-        return sum(self.rng.randint(1, sides) for _ in range(count))
+        rolls = [self.rng.randint(1, sides) for _ in range(count)]
+        if m.group(3):
+            # 4d6kh3 - keep 3 highest, 2d20kl1 - keep the lowest
+            keep = int(m.group(4))
+            if keep < 1 or keep > count:
+                raise DiceError(f"can't keep {keep} of {count} dice in {m.group(0)!r}")
+            rolls = sorted(rolls, reverse=m.group(3) == "kh")[:keep]
+        return sum(rolls)
 
 
 def roll(expr, rng=None):
