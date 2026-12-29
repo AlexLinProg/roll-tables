@@ -6,7 +6,9 @@ class DiceError(ValueError):
     pass
 
 
-_TOKEN = re.compile(r"(\d*)d(\d+)|\d+|[-+]")
+MAX_DICE = 1000
+
+_TOKEN = re.compile(r"(\d*)d(\d+)|\d+|[-+*/()]")
 
 
 def _tokenize(text):
@@ -24,37 +26,88 @@ def _tokenize(text):
     return tokens
 
 
-def _roll_dice(m, rng):
-    count = int(m.group(1)) if m.group(1) else 1
-    sides = int(m.group(2))
-    if count < 1 or sides < 1:
-        raise DiceError(f"bad dice {m.group(0)!r}")
-    return sum(rng.randint(1, sides) for _ in range(count))
+class _Parser:
+    # expr   := term (("+" | "-") term)*
+    # term   := factor (("*" | "/") factor)*
+    # factor := "-" factor | "(" expr ")" | dice | number
+
+    def __init__(self, text, rng):
+        self.text = text
+        self.tokens = _tokenize(text.strip().lower())
+        self.i = 0
+        self.rng = rng
+
+    def peek(self):
+        if self.i < len(self.tokens):
+            return self.tokens[self.i].group(0)
+        return None
+
+    def take(self):
+        m = self.tokens[self.i]
+        self.i += 1
+        return m
+
+    def parse(self):
+        if not self.tokens:
+            raise DiceError("empty dice expression")
+        value = self.expr()
+        if self.peek() is not None:
+            raise DiceError(f"unexpected {self.peek()!r} in {self.text!r}")
+        return value
+
+    def expr(self):
+        value = self.term()
+        while self.peek() in ("+", "-"):
+            op = self.take().group(0)
+            rhs = self.term()
+            value = value + rhs if op == "+" else value - rhs
+        return value
+
+    def term(self):
+        value = self.factor()
+        while self.peek() in ("*", "/"):
+            op = self.take().group(0)
+            rhs = self.factor()
+            if op == "*":
+                value = value * rhs
+            elif rhs == 0:
+                raise DiceError(f"division by zero in {self.text!r}")
+            else:
+                # rounds down, like most tabletop rules
+                value = value // rhs
+        return value
+
+    def factor(self):
+        tok = self.peek()
+        if tok is None:
+            raise DiceError(f"unexpected end of {self.text!r}")
+        if tok == "-":
+            self.take()
+            return -self.factor()
+        if tok == "(":
+            self.take()
+            value = self.expr()
+            if self.peek() != ")":
+                raise DiceError(f"missing ) in {self.text!r}")
+            self.take()
+            return value
+        m = self.take()
+        if m.group(2) is not None:
+            return self.dice(m)
+        if tok.isdigit():
+            return int(tok)
+        raise DiceError(f"unexpected {tok!r} in {self.text!r}")
+
+    def dice(self, m):
+        count = int(m.group(1)) if m.group(1) else 1
+        sides = int(m.group(2))
+        if count < 1 or sides < 1:
+            raise DiceError(f"bad dice {m.group(0)!r}")
+        if count > MAX_DICE:
+            raise DiceError(f"too many dice in {m.group(0)!r}, max is {MAX_DICE}")
+        return sum(self.rng.randint(1, sides) for _ in range(count))
 
 
 def roll(expr, rng=None):
-    """Roll something like 2d6+3 and return the total."""
-    rng = rng or random
-    tokens = _tokenize(expr.strip().lower())
-    if not tokens:
-        raise DiceError("empty dice expression")
-
-    total = 0
-    sign = 1
-    expect_value = True
-    for m in tokens:
-        tok = m.group(0)
-        if tok in "+-":
-            if not expect_value:
-                sign = 1 if tok == "+" else -1
-                expect_value = True
-                continue
-            raise DiceError(f"unexpected {tok!r} in {expr!r}")
-        if not expect_value:
-            raise DiceError(f"missing + or - before {tok!r} in {expr!r}")
-        value = _roll_dice(m, rng) if m.group(2) else int(tok)
-        total += sign * value
-        expect_value = False
-    if expect_value:
-        raise DiceError(f"unexpected end of {expr!r}")
-    return total
+    """Roll something like 2d6+3 or (1d4+1)*10 and return the total."""
+    return _Parser(expr, rng or random).parse()
