@@ -8,7 +8,7 @@ class DiceError(ValueError):
 
 MAX_DICE = 1000
 
-_TOKEN = re.compile(r"(\d*)d(\d+)(?:(kh|kl)(\d+))?|\d+|[-+*/()]")
+_TOKEN = re.compile(r"(\d*)d(\d+|%)(?:(kh|kl)(\d+))?|\d+|[-+*/()]")
 
 
 def _tokenize(text):
@@ -100,7 +100,7 @@ class _Parser:
 
     def dice(self, m):
         count = int(m.group(1)) if m.group(1) else 1
-        sides = int(m.group(2))
+        sides = 100 if m.group(2) == "%" else int(m.group(2))
         if count < 1 or sides < 1:
             raise DiceError(f"bad dice {m.group(0)!r}")
         if count > MAX_DICE:
