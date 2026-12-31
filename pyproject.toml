@@ -12,3 +12,10 @@ dependencies = ["PyYAML>=6.0"]
 
 [tool.setuptools]
 packages = ["rolltables"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
